@@ -23,8 +23,7 @@ function SystemSummary({ data }: { data: DashboardOverview }) {
       <div className="flex min-w-full flex-1 items-center gap-3 sm:min-w-0">
             <IconBadge icon="target" className="size-12" />
         <div>
-          <h2 className="text-sm font-bold text-ink">Resumo do sistema</h2>
-          <p className="text-xs text-ink-muted">Principais indicadores em um só lugar.</p>
+          <h2 className="text-sm font-bold text-ink">Resumo</h2>
         </div>
       </div>
       <SummaryItem icon="tag" value={data.kits.total} label="Kits" />
