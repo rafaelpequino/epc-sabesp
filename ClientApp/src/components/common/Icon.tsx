@@ -33,6 +33,7 @@ const ICON_PATHS = {
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.4 3.6-8 8-8s8 3.6 8 8',
   clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2',
   target:

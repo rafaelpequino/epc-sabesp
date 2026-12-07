@@ -1,71 +1,136 @@
-import { useState, type FormEvent } from 'react'
-import Button from '../common/Button'
-import KitFieldInput from './KitFieldInput'
-import KitResultPanel from './KitResultPanel'
-import { getDefaultValues, type KitDefinition, type KitResult } from './kitDefinition'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import ConfirmDialog from '../common/ConfirmDialog'
+import { useToast } from '../common/useToast'
+import KitBulletinPanel from './KitBulletinPanel'
+import KitTrechoForm from './KitTrechoForm'
+import KitTrechosSection from './KitTrechosSection'
+import {
+  consolidateTrechos,
+  getDefaultValues,
+  getNextIdentification,
+  getTrechoSummary,
+  type KitConsolidation,
+  type KitDefinition,
+  type KitTrecho,
+  type KitValues,
+} from './kitDefinition'
 
-const GRID_CLASSES = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4'
+const DELETE_WARNING = {
+  before: 'Atenção: você está ',
+  highlight: 'excluindo um trecho do projeto',
+  after: '. Esta ação não poderá ser desfeita.',
+}
+
+// `editingId` é o trecho em edição; `null` indica um trecho novo.
+type FormState = { editingId: string | null } | null
 
 type KitCalculatorProps = {
   definition: KitDefinition
 }
 
 function KitCalculator({ definition }: KitCalculatorProps) {
-  const [values, setValues] = useState(() => getDefaultValues(definition))
-  const [result, setResult] = useState<KitResult | null>(null)
+  const [trechos, setTrechos] = useState<KitTrecho[]>([])
+  const [form, setForm] = useState<FormState>(null)
+  const [trechoToDelete, setTrechoToDelete] = useState<string | null>(null)
+  const [consolidation, setConsolidation] = useState<KitConsolidation | null>(null)
+  const bulletinRef = useRef<HTMLDivElement>(null)
+  const { showToast, toastElement } = useToast()
 
-  function updateValue(fieldId: string, value: string) {
-    setValues((current) => ({ ...current, [fieldId]: value }))
+  const rows = useMemo(
+    () => trechos.map((trecho, index) => ({ id: trecho.id, ...getTrechoSummary(definition, trecho, index + 1) })),
+    [definition, trechos],
+  )
+
+  useEffect(() => {
+    if (consolidation) bulletinRef.current?.scrollIntoView({ block: 'start' })
+  }, [consolidation])
+
+  const editingTrecho = form?.editingId ? trechos.find((trecho) => trecho.id === form.editingId) : undefined
+
+  // Qualquer mudança nos trechos invalida o boletim já consolidado.
+  function changeTrechos(next: (current: KitTrecho[]) => KitTrecho[]) {
+    setTrechos(next)
+    setConsolidation(null)
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setResult(definition.calculate(values))
+  function handleSubmit(values: KitValues) {
+    const title = values[definition.identificationFieldId]?.trim()
+
+    if (editingTrecho) {
+      changeTrechos((current) =>
+        current.map((trecho) => (trecho.id === editingTrecho.id ? { ...trecho, values } : trecho)),
+      )
+      showToast(`Trecho ${title} atualizado!`, 'success')
+    } else {
+      changeTrechos((current) => [...current, { id: crypto.randomUUID(), values }])
+      showToast(`Trecho ${title} adicionado ao projeto!`, 'success')
+    }
+
+    setForm(null)
   }
 
-  function handleReset() {
-    setValues(getDefaultValues(definition))
-    setResult(null)
+  function handleConfirmDelete() {
+    changeTrechos((current) => current.filter((trecho) => trecho.id !== trechoToDelete))
+    setTrechoToDelete(null)
+  }
+
+  function handleConsolidate() {
+    setConsolidation(consolidateTrechos(definition, trechos))
+    showToast('Projeto consolidado com sucesso!', 'success')
+  }
+
+  if (form) {
+    // O FID de um trecho novo já vem preenchido com o próximo número livre (1, 2, 3…).
+    const initialValues =
+      editingTrecho?.values ?? {
+        ...getDefaultValues(definition),
+        [definition.identificationFieldId]: getNextIdentification(definition, trechos),
+      }
+
+    return (
+      <KitTrechoForm
+        key={form.editingId ?? 'novo'}
+        definition={definition}
+        title={editingTrecho ? 'Editar trecho' : 'Novo trecho'}
+        submitLabel={editingTrecho ? 'Salvar alterações' : 'Adicionar trecho'}
+        initialValues={initialValues}
+        onSubmit={handleSubmit}
+        onCancel={() => setForm(null)}
+      />
+    )
   }
 
   return (
     <>
-      <form
-        className="flex flex-col gap-6 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5"
-        onSubmit={handleSubmit}
-      >
-        {definition.sections.map((section) => (
-          <section key={section.id} className="flex flex-col gap-4">
-            {section.title && (
-              <h2 className="border-b border-line pb-2 text-sm font-extrabold uppercase text-brand-700">
-                {section.title}
-              </h2>
-            )}
-            <div className={GRID_CLASSES}>
-              {section.fields.map((field) => (
-                <KitFieldInput
-                  key={field.id}
-                  field={field}
-                  value={values[field.id] ?? ''}
-                  onChange={(value) => updateValue(field.id, value)}
-                />
-              ))}
-            </div>
-          </section>
-        ))}
+      {toastElement}
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-ink-muted">* Campos obrigatórios.</p>
-          <div className="flex flex-wrap gap-3">
-            <Button variant="outline" onClick={handleReset}>
-              Limpar
-            </Button>
-            <Button type="submit">Calcular orçamento</Button>
-          </div>
+      <KitTrechosSection
+        trechos={rows}
+        onAdd={() => setForm({ editingId: null })}
+        onEdit={(id) => setForm({ editingId: id })}
+        onDelete={setTrechoToDelete}
+        onConsolidate={handleConsolidate}
+      />
+
+      {consolidation && (
+        <div ref={bulletinRef} className="scroll-mt-4">
+          <KitBulletinPanel
+            consolidation={consolidation}
+            onDownload={() => showToast('O XLS não foi gerado: a integração com a API ainda não está disponível.')}
+          />
         </div>
-      </form>
+      )}
 
-      {result && <KitResultPanel result={result} />}
+      {trechoToDelete && (
+        <ConfirmDialog
+          title="Excluir trecho"
+          warning={DELETE_WARNING}
+          question={`Deseja realmente excluir o trecho "${rows.find((row) => row.id === trechoToDelete)?.title ?? ''}"?`}
+          confirmLabel="Excluir"
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setTrechoToDelete(null)}
+        />
+      )}
     </>
   )
 }

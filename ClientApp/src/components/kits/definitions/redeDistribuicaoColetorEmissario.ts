@@ -1,9 +1,8 @@
 import {
   YES_NO_OPTIONS,
-  formatNumber,
   parseNumber,
   type KitDefinition,
-  type KitResult,
+  type KitMeasurementItem,
   type KitValues,
 } from '../kitDefinition'
 
@@ -58,39 +57,75 @@ const IO_OPTIONS = [
   { value: '2025-10', label: 'Outubro/2025' },
 ]
 
-// TEMPORÁRIO: o cálculo real (preços, BDI) ainda será implementado; por ora só as premissas
-// derivadas diretamente dos dados informados são calculadas.
-function calculate(values: KitValues): KitResult {
-  const extension = parseNumber(values.extension)
-  const initialDepth = parseNumber(values.initialDepth)
-  const finalDepth = parseNumber(values.finalDepth)
-  const averageDepth =
-    initialDepth !== null && finalDepth !== null ? formatNumber((initialDepth + finalDepth) / 2) : '—'
+const PIPE_PRICE_PER_METER: Record<string, number> = { '0,150': 62, '0,200': 85, '0,300': 140 }
 
-  return {
-    metrics: [
-      { label: 'Total com BDI', value: 'R$ —' },
-      { label: 'Valor com BDI por metro', value: 'R$ — / m' },
-      { label: 'Extensão considerada', value: extension !== null ? `${formatNumber(extension)} m` : '—' },
-    ],
-    premisesTitle: 'Premissas técnicas consideradas (sem preços)',
-    premises: [
-      { premise: 'Profundidade média de projeto', value: averageDepth, unit: 'm' },
-      { premise: 'Profundidade mínima da vala', value: 'Conforme NBR / tipo de tubo', unit: 'm' },
-      { premise: 'Profundidade de escavação', value: 'Calculada', unit: 'm' },
-      { premise: 'Largura de vala', value: 'Projeto / mínimo normativo', unit: 'm' },
-      { premise: 'Recomposição de pavimento', value: 'Conforme município e tráfego', unit: '—' },
-    ],
-  }
+const PIPE_MATERIAL_CODES: Record<string, { code: string; label: string }> = {
+  'ferro-fundido': { code: 'FOFO', label: 'Ferro Fundido' },
+  pvc: { code: 'PVC', label: 'PVC' },
+  pead: { code: 'PEAD', label: 'PEAD' },
+}
+
+function toDiameterMm(value: string): string {
+  return String(Math.round((parseNumber(value) ?? 0) * 1000))
+}
+
+// TEMPORÁRIO: quantidades e preços fictícios até o cálculo real (Base de Preços, BDI) vir da API.
+function calculateItems(values: KitValues): KitMeasurementItem[] {
+  const n = (fieldId: string) => parseNumber(values[fieldId]) ?? 0
+  const extension = n('extension')
+  const trenchWidth = n('trenchWidth')
+  const averageDepth = (n('initialDepth') + n('finalDepth')) / 2
+  const recompositionWidth = n('recompositionWidth')
+
+  const excavation = extension * trenchWidth * averageDepth
+  const sandSupport = extension * trenchWidth * n('sandSupport')
+  const envelope = extension * trenchWidth * n('envelope')
+  const backfill = Math.max(excavation - sandSupport - envelope, 0)
+  const spoil = excavation * (1 + n('swelling') / 100) * n('spoilDistance')
+  const isAsphalt = values.pavementType === 'asfaltica'
+  const material = PIPE_MATERIAL_CODES[values.pipeMaterial] ?? { code: 'TUBO', label: '' }
+  const diameterMm = toDiameterMm(values.pipeDiameter)
+
+  const items: KitMeasurementItem[] = [
+    { code: '01.03.01', description: 'Corte mecanizado de pavimento com serra diamantada', unit: 'M', quantity: isAsphalt ? extension * 2 : 0, unitPrice: 12.5 },
+    { code: '02.01.10', description: 'Escavação mecanizada de vala em material de 1ª categoria', unit: 'M3', quantity: excavation, unitPrice: 35.5 },
+    { code: '04.01.05', description: 'Fornecimento e execução de berço de apoio em areia comercial', unit: 'M3', quantity: sandSupport, unitPrice: 125 },
+    { code: '04.02.10', description: 'Envoltória de tubulação com pó de pedra / areia', unit: 'M3', quantity: envelope, unitPrice: 95 },
+    { code: '05.01.01', description: 'Reaterro compactado de vala com solo local', unit: 'M3', quantity: backfill, unitPrice: 42.1 },
+    { code: '06.01.50', description: 'Carga, transporte e descarregamento de terra (bota-fora)', unit: 'M3xKM', quantity: spoil, unitPrice: 1.2 },
+    { code: '07.02.15', description: 'Execução de base de brita graduada (BGS) para pavimentação', unit: 'M3', quantity: extension * recompositionWidth * n('baseThickness'), unitPrice: 145 },
+    { code: '07.05.30', description: 'Fornecimento e aplicação de Concreto Betuminoso Usinado a Quente (CBUQ)', unit: 'T', quantity: isAsphalt ? extension * recompositionWidth * n('asphaltCoverThickness') * 2.4 : 0, unitPrice: 850 },
+    {
+      code: `10.50.${material.code}`,
+      description: `Fornecimento de Tubo ${material.label} Diâmetro ${diameterMm}mm`,
+      unit: 'M',
+      quantity: values.pipeSupply === 'sim' ? extension : 0,
+      unitPrice: PIPE_PRICE_PER_METER[values.pipeDiameter] ?? 85,
+    },
+    { code: '11.01.20', description: 'Assentamento de Tubulação em vala DN até 300mm', unit: 'M', quantity: extension, unitPrice: 25.4 },
+    { code: '12.01.01', description: 'Execução de Poço de Visita (PV) Padrão Sabesp', unit: 'UN', quantity: n('manholeCount'), unitPrice: 4200 },
+  ]
+
+  return items
+    .map((item) => ({ ...item, quantity: Math.round(item.quantity * 100) / 100 }))
+    .filter((item) => item.quantity > 0)
 }
 
 const redeDistribuicaoColetorEmissario: KitDefinition = {
-  calculate,
+  identificationFieldId: 'project',
+  extensionFieldId: 'extension',
+  calculateItems,
   sections: [
     {
       id: 'identificacao',
       fields: [
-        { id: 'project', type: 'text', label: 'Identificação do projeto / FID', placeholder: 'Ex.: FID 12345' },
+        {
+          id: 'project',
+          type: 'text',
+          label: 'Identificação do trecho / FID',
+          required: true,
+          placeholder: 'Ex.: 1',
+        },
         {
           id: 'city',
           type: 'select',
