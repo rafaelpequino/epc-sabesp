@@ -17,14 +17,13 @@ export type KitFilterGroup = {
 export type KitFilterSelection = Partial<Record<KitFilterGroup['id'], KitFilterId>>
 
 export function filterKits(kits: DrcKit[], selection: KitFilterSelection): DrcKit[] {
-  const selectedTags = Object.values(selection)
+  const selectedTags = Object.values(selection).filter((tag): tag is KitFilterId => Boolean(tag))
   return kits.filter((kit) => selectedTags.every((tag) => kit.tags.includes(tag)))
 }
 
 export type DrcKit = {
   id: string
   title: string
-  description: string
   icon: 'waves' | 'road'
   tags: KitFilterId[]
   status: 'available' | 'soon'
@@ -49,7 +48,7 @@ export type KitCalculation = {
 
 // TEMPORÁRIO: histórico fictício até existir API/banco. O PDF é simulado em memória.
 export function getKitCalculations(kitId: string): KitCalculation[] {
-  if (kitId !== 'rede-distribuicao-coletor-emissario') return []
+  if (kitId !== 'adutora-e-rede-de-agua') return []
 
   const responsavel = 'Rafael Pequino Freire'
   const entries = [
@@ -87,21 +86,11 @@ export const KIT_FILTER_GROUPS: KitFilterGroup[] = [
 export function getDrcKits(): DrcKit[] {
   return [
     {
-      id: 'rede-distribuicao-coletor-emissario',
-      title: 'Rede de Distribuição / Coletor / Emissário',
-      description:
-        'Cálculo paramétrico de escavação, tubulação, rebaixamento, escoramento e recomposição de pavimento.',
+      id: 'adutora-e-rede-de-agua',
+      title: 'Adutora e Rede de Água',
       icon: 'waves',
       tags: ['agua', 'vca'],
       status: 'available',
-    },
-    {
-      id: 'recomposicao-asfaltica-isolada',
-      title: 'Recomposição Asfáltica Isolada',
-      description: 'Cálculo de tapa-buraco e fresagem.',
-      icon: 'road',
-      tags: ['agua', 'esgoto', 'vca'],
-      status: 'soon',
     },
   ]
 }

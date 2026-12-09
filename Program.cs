@@ -1,6 +1,10 @@
+using EngenhariaDeCustos.Services;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddSingleton<ISpreadsheetCalculator, ExcelInteropCalculator>();
+builder.Services.AddSingleton<KitTrechoService>();
 
 var app = builder.Build();
 

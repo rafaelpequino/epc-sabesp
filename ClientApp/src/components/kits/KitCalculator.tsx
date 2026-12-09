@@ -104,6 +104,15 @@ function KitCalculator({ definition }: KitCalculatorProps) {
     <>
       {toastElement}
 
+      {consolidation && (
+        <div ref={bulletinRef} className="scroll-mt-4">
+          <KitBulletinPanel
+            consolidation={consolidation}
+            onDownload={() => showToast('O PDF não foi gerado: a integração com a API ainda não está disponível.')}
+          />
+        </div>
+      )}
+
       <KitTrechosSection
         trechos={rows}
         onAdd={() => setForm({ editingId: null })}
@@ -111,15 +120,6 @@ function KitCalculator({ definition }: KitCalculatorProps) {
         onDelete={setTrechoToDelete}
         onConsolidate={handleConsolidate}
       />
-
-      {consolidation && (
-        <div ref={bulletinRef} className="scroll-mt-4">
-          <KitBulletinPanel
-            consolidation={consolidation}
-            onDownload={() => showToast('O XLS não foi gerado: a integração com a API ainda não está disponível.')}
-          />
-        </div>
-      )}
 
       {trechoToDelete && (
         <ConfirmDialog

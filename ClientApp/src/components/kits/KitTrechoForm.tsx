@@ -1,9 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import Button from '../common/Button'
 import KitFieldInput from './KitFieldInput'
-import { getDefaultValues, type KitDefinition, type KitValues } from './kitDefinition'
-
-const GRID_CLASSES = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4'
+import { getDefaultValues, normalizeValues, type KitDefinition, type KitValues } from './kitDefinition'
 
 type KitTrechoFormProps = {
   definition: KitDefinition
@@ -18,7 +16,7 @@ function KitTrechoForm({ definition, title, submitLabel, initialValues, onSubmit
   const [values, setValues] = useState(() => initialValues ?? getDefaultValues(definition))
 
   function updateValue(fieldId: string, value: string) {
-    setValues((current) => ({ ...current, [fieldId]: value }))
+    setValues((current) => normalizeValues(definition, { ...current, [fieldId]: value }))
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -40,12 +38,13 @@ function KitTrechoForm({ definition, title, submitLabel, initialValues, onSubmit
               {section.title}
             </h3>
           )}
-          <div className={GRID_CLASSES}>
+          <div className="@container flex max-w-4xl flex-col divide-y divide-line">
             {section.fields.map((field) => (
               <KitFieldInput
                 key={field.id}
                 field={field}
                 value={values[field.id] ?? ''}
+                values={values}
                 onChange={(value) => updateValue(field.id, value)}
               />
             ))}

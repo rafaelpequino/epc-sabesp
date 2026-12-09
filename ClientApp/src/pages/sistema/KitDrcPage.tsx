@@ -37,7 +37,7 @@ function KitDrcPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title={`Configuração: ${kit.title}`}
+        title={`Kit: ${kit.title}`}
         breadcrumbs={[
           { label: 'Início', to: '/sistema' },
           { label: 'Kits DRC', to: KITS_DRC_PATH },

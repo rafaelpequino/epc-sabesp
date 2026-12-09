@@ -23,7 +23,8 @@ export type KitNumberField = KitFieldBase & {
 
 export type KitSelectField = KitFieldBase & {
   type: 'select'
-  options: KitFieldOption[]
+  // Pode depender de outros campos (ex.: diâmetros disponíveis para o material escolhido).
+  options: KitFieldOption[] | ((values: KitValues) => KitFieldOption[])
   emptyLabel?: string
 }
 
@@ -59,9 +60,16 @@ export type KitDefinition = {
 // Um trecho é uma passagem pelo formulário do kit; o projeto é a soma de todos os trechos.
 export type KitTrecho = { id: string; values: KitValues }
 
-export type KitTrechoSummary = { title: string; extension: number; total: number }
+export type KitTrechoSummary = {
+  title: string
+  extension: number
+  totalWithoutBdi: number
+  bdiPercent: number
+  totalWithBdi: number
+  totalWithBdiPerMeter: number
+}
 
-export type KitConsolidation = { items: KitMeasurementItem[]; total: number }
+export type KitConsolidation = { items: KitMeasurementItem[]; total: number; totalWithBdi: number }
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100
@@ -73,6 +81,13 @@ export function getItemValue(item: KitMeasurementItem): number {
 
 function sumItems(items: KitMeasurementItem[]): number {
   return round2(items.reduce((sum, item) => sum + getItemValue(item), 0))
+}
+
+// TEMPORÁRIO: BDI fixo até o percentual vir da API/planilha.
+export const BDI_PERCENT = 28
+
+export function withBdi(value: number): number {
+  return round2(value * (1 + BDI_PERCENT / 100))
 }
 
 // Sugere o próximo FID numérico: maior número inteiro já usado + 1, para nunca repetir um existente
@@ -87,10 +102,17 @@ export function getNextIdentification(definition: KitDefinition, trechos: KitTre
 }
 
 export function getTrechoSummary(definition: KitDefinition, trecho: KitTrecho, position: number): KitTrechoSummary {
+  const extension = parseNumber(trecho.values[definition.extensionFieldId]) ?? 0
+  const totalWithoutBdi = sumItems(definition.calculateItems(trecho.values))
+  const totalWithBdi = withBdi(totalWithoutBdi)
+
   return {
     title: trecho.values[definition.identificationFieldId]?.trim() || `Trecho ${position}`,
-    extension: parseNumber(trecho.values[definition.extensionFieldId]) ?? 0,
-    total: sumItems(definition.calculateItems(trecho.values)),
+    extension,
+    totalWithoutBdi,
+    bdiPercent: BDI_PERCENT,
+    totalWithBdi,
+    totalWithBdiPerMeter: extension > 0 ? round2(totalWithBdi / extension) : 0,
   }
 }
 
@@ -107,7 +129,12 @@ export function consolidateTrechos(definition: KitDefinition, trechos: KitTrecho
   })
 
   const items = [...merged.values()].sort((a, b) => a.code.localeCompare(b.code, 'pt-BR', { numeric: true }))
-  return { items, total: sumItems(items) }
+  // Soma o total com BDI de cada trecho, igual ao "Total acumulado" da lista de trechos.
+  const totalWithBdi = round2(
+    trechos.reduce((sum, trecho) => sum + withBdi(sumItems(definition.calculateItems(trecho.values))), 0),
+  )
+
+  return { items, total: sumItems(items), totalWithBdi }
 }
 
 export const YES_NO_OPTIONS: KitFieldOption[] = [
@@ -119,6 +146,29 @@ export function getDefaultValues(definition: KitDefinition): KitValues {
   return Object.fromEntries(
     definition.sections.flatMap((section) => section.fields.map((field) => [field.id, field.defaultValue ?? ''])),
   )
+}
+
+export function getFieldOptions(field: KitSelectField, values: KitValues): KitFieldOption[] {
+  return typeof field.options === 'function' ? field.options(values) : field.options
+}
+
+// Quando um campo muda, as opções dos campos que dependem dele também mudam. Valores que deixaram
+// de ser válidos passam para a primeira opção disponível. Os campos são avaliados na ordem da
+// definição, então um campo dependente deve vir depois do campo de que depende.
+export function normalizeValues(definition: KitDefinition, values: KitValues): KitValues {
+  const normalized = { ...values }
+
+  definition.sections.forEach((section) =>
+    section.fields.forEach((field) => {
+      if (field.type !== 'select' || typeof field.options !== 'function') return
+      const options = field.options(normalized)
+      if (!options.some((option) => option.value === normalized[field.id])) {
+        normalized[field.id] = options[0]?.value ?? ''
+      }
+    }),
+  )
+
+  return normalized
 }
 
 // Os campos numéricos usam vírgula decimal ("1,50"); o cálculo precisa de número.

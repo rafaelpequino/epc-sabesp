@@ -26,3 +26,5 @@ ClientApp/tsconfig.app.tsbuildinfo
 *.log
 *.tmp
 *.txt
+# Planilhas preenchidas geradas em tempo de execucao
+/App_Data/

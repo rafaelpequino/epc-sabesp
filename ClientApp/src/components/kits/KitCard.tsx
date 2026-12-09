@@ -36,7 +36,6 @@ function KitCard({ kit }: { kit: DrcKit }) {
         )}
 
         <h2 className={`mt-4 text-lg font-bold ${isAvailable ? 'text-ink' : 'text-ink-muted'}`}>{kit.title}</h2>
-        <p className={`mt-2 text-sm ${isAvailable ? 'text-ink-muted' : 'text-ink-muted/70'}`}>{kit.description}</p>
         <KitTags tags={kit.tags} />
       </div>
 

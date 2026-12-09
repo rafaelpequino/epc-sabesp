@@ -15,7 +15,7 @@ export function getDashboardOverview(): DashboardOverview {
       total: 12,
       totalQuotations: 235,
       ranking: [
-        { name: 'Kit 01 - Rede de Distribuição', quotations: 68 },
+        { name: 'Kit 01 - Adutora e Rede de Água', quotations: 68 },
         { name: 'Kit 02 - Recomposição Asfáltica', quotations: 52 },
         { name: 'Kit 03 - VCA Esgotamento', quotations: 38 },
         { name: 'Kit 04 - VCA Pavimentação', quotations: 22 }
