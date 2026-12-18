@@ -1,6 +1,10 @@
-// Contrato de um kit DRC: cada kit é descrito por dados (campos de entrada) e por uma função
-// de cálculo (saída). A tela genérica (`KitCalculator`) renderiza qualquer definição, então
-// criar ou editar um kit não exige mexer em componentes nem em rotas.
+// Contrato de um kit DRC: cada kit é descrito pelas seções e campos do formulário. A tela genérica
+// (`KitCalculator`) renderiza qualquer definição, então criar ou editar um kit não exige mexer em
+// componentes nem em rotas. O cálculo em si é feito pela planilha do kit no Excel, no servidor
+// (ver `services/kitTrechosService.ts`); o frontend só envia os valores por célula e exibe os
+// totais que a API devolve.
+
+import type { TrechoResult } from '../../services/kitTrechosService'
 
 export type KitFieldOption = { value: string; label: string }
 
@@ -39,55 +43,22 @@ export type KitSection = {
 
 export type KitValues = Record<string, string>
 
-// Linha do boletim de medição: serviço da Base de Preços com quantidade e preço unitário.
-export type KitMeasurementItem = {
-  code: string
-  description: string
-  unit: string
-  quantity: number
-  unitPrice: number
-}
-
 export type KitDefinition = {
   sections: KitSection[]
-  // Campos que identificam o trecho na lista e informam sua extensão em metros.
+  // Campo que identifica o trecho na lista (ex.: FID).
   identificationFieldId: string
-  extensionFieldId: string
-  // TEMPORÁRIO: simula o cálculo até a API existir. Devolve os serviços medidos para um trecho.
-  calculateItems: (values: KitValues) => KitMeasurementItem[]
 }
 
-// Um trecho é uma passagem pelo formulário do kit; o projeto é a soma de todos os trechos.
-export type KitTrecho = { id: string; values: KitValues }
+// Um trecho é uma passagem pelo formulário do kit, já calculada pela planilha; o projeto é a soma
+// de todos os trechos.
+export type KitTrecho = { id: string; values: KitValues; result: TrechoResult }
 
-export type KitTrechoSummary = {
-  title: string
-  extension: number
-  totalWithoutBdi: number
-  bdiPercent: number
-  totalWithBdi: number
-  totalWithBdiPerMeter: number
-}
+export type KitTrechoSummary = TrechoResult & { title: string }
 
-export type KitConsolidation = { items: KitMeasurementItem[]; total: number; totalWithBdi: number }
+export type KitConsolidation = { totalWithoutBdi: number; totalWithBdi: number }
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100
-}
-
-export function getItemValue(item: KitMeasurementItem): number {
-  return round2(item.quantity * item.unitPrice)
-}
-
-function sumItems(items: KitMeasurementItem[]): number {
-  return round2(items.reduce((sum, item) => sum + getItemValue(item), 0))
-}
-
-// TEMPORÁRIO: BDI fixo até o percentual vir da API/planilha.
-export const BDI_PERCENT = 28
-
-export function withBdi(value: number): number {
-  return round2(value * (1 + BDI_PERCENT / 100))
 }
 
 // Sugere o próximo FID numérico: maior número inteiro já usado + 1, para nunca repetir um existente
@@ -102,39 +73,24 @@ export function getNextIdentification(definition: KitDefinition, trechos: KitTre
 }
 
 export function getTrechoSummary(definition: KitDefinition, trecho: KitTrecho, position: number): KitTrechoSummary {
-  const extension = parseNumber(trecho.values[definition.extensionFieldId]) ?? 0
-  const totalWithoutBdi = sumItems(definition.calculateItems(trecho.values))
-  const totalWithBdi = withBdi(totalWithoutBdi)
-
   return {
     title: trecho.values[definition.identificationFieldId]?.trim() || `Trecho ${position}`,
-    extension,
-    totalWithoutBdi,
-    bdiPercent: BDI_PERCENT,
-    totalWithBdi,
-    totalWithBdiPerMeter: extension > 0 ? round2(totalWithBdi / extension) : 0,
+    ...trecho.result,
   }
 }
 
-// Une os serviços iguais (mesmo código e descrição) de todos os trechos, somando as quantidades.
-export function consolidateTrechos(definition: KitDefinition, trechos: KitTrecho[]): KitConsolidation {
-  const merged = new Map<string, KitMeasurementItem>()
+// Soma os totais já calculados de cada trecho, igual ao "Total acumulado" da lista de trechos.
+export function consolidateTrechos(trechos: KitTrecho[]): KitConsolidation {
+  return {
+    totalWithoutBdi: round2(trechos.reduce((sum, trecho) => sum + trecho.result.totalWithoutBdi, 0)),
+    totalWithBdi: round2(trechos.reduce((sum, trecho) => sum + trecho.result.totalWithBdi, 0)),
+  }
+}
 
-  trechos.forEach((trecho) => {
-    definition.calculateItems(trecho.values).forEach((item) => {
-      const key = `${item.code}|${item.description}`
-      const existing = merged.get(key)
-      merged.set(key, existing ? { ...existing, quantity: round2(existing.quantity + item.quantity) } : item)
-    })
-  })
-
-  const items = [...merged.values()].sort((a, b) => a.code.localeCompare(b.code, 'pt-BR', { numeric: true }))
-  // Soma o total com BDI de cada trecho, igual ao "Total acumulado" da lista de trechos.
-  const totalWithBdi = round2(
-    trechos.reduce((sum, trecho) => sum + withBdi(sumItems(definition.calculateItems(trecho.values))), 0),
-  )
-
-  return { items, total: sumItems(items), totalWithBdi }
+// Os campos do formulário são enviados à API como células da planilha (ex.: "F14"), exceto a
+// identificação do trecho (ex.: FID), que só existe no sistema e não tem célula correspondente.
+export function getSpreadsheetValues(definition: KitDefinition, values: KitValues): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).filter(([fieldId]) => fieldId !== definition.identificationFieldId))
 }
 
 export const YES_NO_OPTIONS: KitFieldOption[] = [
@@ -169,16 +125,4 @@ export function normalizeValues(definition: KitDefinition, values: KitValues): K
   )
 
   return normalized
-}
-
-// Os campos numéricos usam vírgula decimal ("1,50"); o cálculo precisa de número.
-export function parseNumber(value: string | undefined): number | null {
-  const normalized = (value ?? '').trim().replace(',', '.')
-  if (normalized === '') return null
-  const parsed = Number(normalized)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-export function formatNumber(value: number): string {
-  return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }

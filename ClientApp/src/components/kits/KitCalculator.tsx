@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ConfirmDialog from '../common/ConfirmDialog'
 import { useToast } from '../common/useToast'
+import { deleteTrecho, downloadTrechos, saveTrecho, triggerDownload } from '../../services/kitTrechosService'
 import KitBulletinPanel from './KitBulletinPanel'
 import KitTrechoForm from './KitTrechoForm'
 import KitTrechosSection from './KitTrechosSection'
@@ -8,6 +9,7 @@ import {
   consolidateTrechos,
   getDefaultValues,
   getNextIdentification,
+  getSpreadsheetValues,
   getTrechoSummary,
   type KitConsolidation,
   type KitDefinition,
@@ -21,18 +23,26 @@ const DELETE_WARNING = {
   after: '. Esta ação não poderá ser desfeita.',
 }
 
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback
+}
+
 // `editingId` é o trecho em edição; `null` indica um trecho novo.
 type FormState = { editingId: string | null } | null
 
 type KitCalculatorProps = {
+  kitId: string
   definition: KitDefinition
 }
 
-function KitCalculator({ definition }: KitCalculatorProps) {
+function KitCalculator({ kitId, definition }: KitCalculatorProps) {
   const [trechos, setTrechos] = useState<KitTrecho[]>([])
   const [form, setForm] = useState<FormState>(null)
+  const [isSaving, setIsSaving] = useState(false)
   const [trechoToDelete, setTrechoToDelete] = useState<string | null>(null)
   const [consolidation, setConsolidation] = useState<KitConsolidation | null>(null)
+  const [isConsolidating, setIsConsolidating] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
   const bulletinRef = useRef<HTMLDivElement>(null)
   const { showToast, toastElement } = useToast()
 
@@ -53,30 +63,77 @@ function KitCalculator({ definition }: KitCalculatorProps) {
     setConsolidation(null)
   }
 
-  function handleSubmit(values: KitValues) {
+  // Envia o trecho para a API, que preenche a planilha-modelo, deixa o Excel recalcular e salva uma
+  // cópia só dela; os 4 totais exibidos vêm direto dessa planilha.
+  async function handleSubmit(values: KitValues) {
     const title = values[definition.identificationFieldId]?.trim()
+    const trechoId = editingTrecho?.id ?? crypto.randomUUID()
 
-    if (editingTrecho) {
-      changeTrechos((current) =>
-        current.map((trecho) => (trecho.id === editingTrecho.id ? { ...trecho, values } : trecho)),
-      )
-      showToast(`Trecho ${title} atualizado!`, 'success')
-    } else {
-      changeTrechos((current) => [...current, { id: crypto.randomUUID(), values }])
-      showToast(`Trecho ${title} adicionado ao projeto!`, 'success')
+    setIsSaving(true)
+    try {
+      const result = await saveTrecho(kitId, trechoId, getSpreadsheetValues(definition, values))
+
+      if (editingTrecho) {
+        changeTrechos((current) =>
+          current.map((trecho) => (trecho.id === editingTrecho.id ? { ...trecho, values, result } : trecho)),
+        )
+        showToast(`Trecho ${title} atualizado!`, 'success')
+      } else {
+        changeTrechos((current) => [...current, { id: trechoId, values, result }])
+        showToast(`Trecho ${title} adicionado ao projeto!`, 'success')
+      }
+
+      setForm(null)
+    } catch (error) {
+      showToast(errorMessage(error, 'Não foi possível calcular o trecho na planilha.'))
+    } finally {
+      setIsSaving(false)
     }
-
-    setForm(null)
   }
 
-  function handleConfirmDelete() {
-    changeTrechos((current) => current.filter((trecho) => trecho.id !== trechoToDelete))
+  async function handleConfirmDelete() {
+    const trechoId = trechoToDelete
+    if (!trechoId) return
+
     setTrechoToDelete(null)
+    try {
+      await deleteTrecho(kitId, trechoId)
+      changeTrechos((current) => current.filter((trecho) => trecho.id !== trechoId))
+    } catch (error) {
+      showToast(errorMessage(error, 'Não foi possível excluir a planilha do trecho.'))
+    }
   }
 
-  function handleConsolidate() {
-    setConsolidation(consolidateTrechos(definition, trechos))
-    showToast('Projeto consolidado com sucesso!', 'success')
+  // Baixa um ZIP com a planilha preenchida de cada trecho (cada uma já salva no servidor ao ser
+  // adicionada/editada).
+  async function exportZip() {
+    const references = rows.map((row) => ({ id: row.id, name: row.title }))
+    const zip = await downloadTrechos(kitId, references)
+    triggerDownload(zip, `${kitId}.zip`)
+  }
+
+  async function handleConsolidate() {
+    setIsConsolidating(true)
+    try {
+      await exportZip()
+      setConsolidation(consolidateTrechos(trechos))
+      showToast('Projeto consolidado! As planilhas de todos os trechos foram salvas em um arquivo .zip.', 'success')
+    } catch (error) {
+      showToast(errorMessage(error, 'Não foi possível consolidar o projeto.'))
+    } finally {
+      setIsConsolidating(false)
+    }
+  }
+
+  async function handleExport() {
+    setIsExporting(true)
+    try {
+      await exportZip()
+    } catch (error) {
+      showToast(errorMessage(error, 'Não foi possível exportar o projeto.'))
+    } finally {
+      setIsExporting(false)
+    }
   }
 
   if (form) {
@@ -93,6 +150,8 @@ function KitCalculator({ definition }: KitCalculatorProps) {
         definition={definition}
         title={editingTrecho ? 'Editar trecho' : 'Novo trecho'}
         submitLabel={editingTrecho ? 'Salvar alterações' : 'Adicionar trecho'}
+        submittingLabel="Calculando…"
+        submitting={isSaving}
         initialValues={initialValues}
         onSubmit={handleSubmit}
         onCancel={() => setForm(null)}
@@ -106,10 +165,7 @@ function KitCalculator({ definition }: KitCalculatorProps) {
 
       {consolidation && (
         <div ref={bulletinRef} className="scroll-mt-4">
-          <KitBulletinPanel
-            consolidation={consolidation}
-            onDownload={() => showToast('O PDF não foi gerado: a integração com a API ainda não está disponível.')}
-          />
+          <KitBulletinPanel consolidation={consolidation} onDownload={handleExport} exporting={isExporting} />
         </div>
       )}
 
@@ -119,6 +175,7 @@ function KitCalculator({ definition }: KitCalculatorProps) {
         onEdit={(id) => setForm({ editingId: id })}
         onDelete={setTrechoToDelete}
         onConsolidate={handleConsolidate}
+        consolidating={isConsolidating}
       />
 
       {trechoToDelete && (

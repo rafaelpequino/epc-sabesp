@@ -1,4 +1,4 @@
-import { parseNumber, type KitDefinition, type KitField, type KitFieldOption, type KitMeasurementItem, type KitValues } from '../kitDefinition'
+import type { KitDefinition, KitField, KitFieldOption, KitValues } from '../kitDefinition'
 
 // Os campos espelham a aba "Kit" da planilha VCA_ADUTORA E REDE DE ÁGUA: o id de cada campo é o
 // endereço da célula de entrada na coluna F, as seções são as categorias da coluna B e os rótulos
@@ -92,52 +92,8 @@ function number(id: string, label: string, defaultValue: string, required = fals
   return { id, type: 'number', label, defaultValue, required }
 }
 
-// TEMPORÁRIO: quantidades e preços fictícios até o cálculo real (a própria planilha) vir da API.
-function calculateItems(values: KitValues): KitMeasurementItem[] {
-  const n = (fieldId: string) => parseNumber(values[fieldId]) ?? 0
-  const extension = n('F14')
-  const trenchWidth = n('F28')
-  const averageDepth = (n('F16') + n('F17')) / 2
-  const recompositionWidth = n('F39')
-
-  const excavation = extension * trenchWidth * averageDepth
-  const sandSupport = extension * trenchWidth * n('F55')
-  const envelope = extension * trenchWidth * n('F57')
-  const backfill = Math.max(excavation - sandSupport - envelope, 0)
-  const spoil = excavation * n('F31')
-  const isAsphalt = values.F12 === 'VIA EM PAVIMENTAÇÃO ASFÁLTICA'
-  const material = values.F7 || 'TUBO'
-  const diameterM = n('F8')
-  const diameterMm = Math.round(diameterM * 1000)
-
-  const items: KitMeasurementItem[] = [
-    { code: '01.03.01', description: 'Corte mecanizado de pavimento com serra diamantada', unit: 'M', quantity: isAsphalt ? extension * 2 : 0, unitPrice: 12.5 },
-    { code: '02.01.10', description: 'Escavação mecanizada de vala em material de 1ª categoria', unit: 'M3', quantity: excavation, unitPrice: 35.5 },
-    { code: '04.01.05', description: 'Fornecimento e execução de berço de apoio em areia comercial', unit: 'M3', quantity: sandSupport, unitPrice: 125 },
-    { code: '04.02.10', description: 'Envoltória de tubulação com pó de pedra / areia', unit: 'M3', quantity: envelope, unitPrice: 95 },
-    { code: '05.01.01', description: 'Reaterro compactado de vala com solo local', unit: 'M3', quantity: backfill, unitPrice: 42.1 },
-    { code: '06.01.50', description: 'Carga, transporte e descarregamento de terra (bota-fora)', unit: 'M3xKM', quantity: spoil, unitPrice: 1.2 },
-    { code: '07.02.15', description: 'Execução de base de brita graduada (BGS) para pavimentação', unit: 'M3', quantity: extension * recompositionWidth * n('F44'), unitPrice: 145 },
-    { code: '07.05.30', description: 'Fornecimento e aplicação de Concreto Betuminoso Usinado a Quente (CBUQ)', unit: 'T', quantity: isAsphalt ? extension * recompositionWidth * n('F49') * 2.4 : 0, unitPrice: 850 },
-    {
-      code: `10.50.${material}`,
-      description: `Fornecimento de Tubo ${material} Diâmetro ${diameterMm}mm`,
-      unit: 'M',
-      quantity: values.F15 === 'SIM' ? extension : 0,
-      unitPrice: 40 + diameterMm * 0.5,
-    },
-    { code: '11.01.20', description: 'Assentamento de Tubulação em vala', unit: 'M', quantity: extension, unitPrice: 25.4 },
-  ]
-
-  return items
-    .map((item) => ({ ...item, quantity: Math.round(item.quantity * 100) / 100 }))
-    .filter((item) => item.quantity > 0)
-}
-
 const adutoraRedeAgua: KitDefinition = {
   identificationFieldId: 'project',
-  extensionFieldId: 'F14',
-  calculateItems,
   sections: [
     {
       id: 'identificacao',

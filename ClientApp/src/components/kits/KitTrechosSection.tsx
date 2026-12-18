@@ -12,11 +12,12 @@ type KitTrechosSectionProps = {
   onEdit: (id: string) => void
   onDelete: (id: string) => void
   onConsolidate: () => void
+  consolidating?: boolean
 }
 
 const HEADERS = ['FID', 'Total sem BDI', 'BDI', 'Total com BDI', 'Total com BDI por metro']
 
-function KitTrechosSection({ trechos, onAdd, onEdit, onDelete, onConsolidate }: KitTrechosSectionProps) {
+function KitTrechosSection({ trechos, onAdd, onEdit, onDelete, onConsolidate, consolidating = false }: KitTrechosSectionProps) {
   const totalWithoutBdi = trechos.reduce((sum, trecho) => sum + trecho.totalWithoutBdi, 0)
   const totalWithBdi = trechos.reduce((sum, trecho) => sum + trecho.totalWithBdi, 0)
 
@@ -36,8 +37,8 @@ function KitTrechosSection({ trechos, onAdd, onEdit, onDelete, onConsolidate }: 
           <Button variant="outline" icon="plus" onClick={onAdd}>
             Adicionar trecho
           </Button>
-          <Button icon="file" onClick={onConsolidate} disabled={trechos.length === 0}>
-            Consolidar projeto
+          <Button icon="file" onClick={onConsolidate} disabled={trechos.length === 0 || consolidating}>
+            {consolidating ? 'Consolidando…' : 'Consolidar projeto'}
           </Button>
         </div>
       </div>

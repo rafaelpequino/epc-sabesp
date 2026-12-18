@@ -7,12 +7,23 @@ type KitTrechoFormProps = {
   definition: KitDefinition
   title: string
   submitLabel: string
+  submittingLabel: string
   initialValues?: KitValues
+  submitting?: boolean
   onSubmit: (values: KitValues) => void
   onCancel: () => void
 }
 
-function KitTrechoForm({ definition, title, submitLabel, initialValues, onSubmit, onCancel }: KitTrechoFormProps) {
+function KitTrechoForm({
+  definition,
+  title,
+  submitLabel,
+  submittingLabel,
+  initialValues,
+  submitting = false,
+  onSubmit,
+  onCancel,
+}: KitTrechoFormProps) {
   const [values, setValues] = useState(() => initialValues ?? getDefaultValues(definition))
 
   function updateValue(fieldId: string, value: string) {
@@ -53,13 +64,15 @@ function KitTrechoForm({ definition, title, submitLabel, initialValues, onSubmit
       ))}
 
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
-        <p className="text-sm text-ink-muted">* Campos obrigatórios.</p>
+        <p className="text-sm text-ink-muted">
+          {submitting ? 'Calculando o trecho na planilha, aguarde…' : '* Campos obrigatórios.'}
+        </p>
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" icon="close" onClick={onCancel}>
+          <Button variant="outline" icon="close" onClick={onCancel} disabled={submitting}>
             Cancelar
           </Button>
-          <Button type="submit" icon="check">
-            {submitLabel}
+          <Button type="submit" icon="check" disabled={submitting}>
+            {submitting ? submittingLabel : submitLabel}
           </Button>
         </div>
       </div>

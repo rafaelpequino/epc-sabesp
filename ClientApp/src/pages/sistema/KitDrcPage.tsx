@@ -67,7 +67,7 @@ function KitDrcPage() {
         className="flex flex-col gap-4"
       >
         {definition ? (
-          <KitCalculator key={kit.id} definition={definition} />
+          <KitCalculator key={kit.id} kitId={kit.id} definition={definition} />
         ) : (
           <p className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-sm text-ink-muted">
             A configuração deste kit ainda não foi cadastrada.
