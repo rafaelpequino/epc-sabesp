@@ -38,7 +38,8 @@ export function getKitPath(kitId: string): string {
 export type KitCalculation = {
   id: string
   createdAt: string
-  project: string
+  // Número do imobilizado: ID único do projeto consolidado, informado pelo usuário na calculadora.
+  imobilizado: string
   summary: string
   totalWithBdi: number
   responsavel: string
@@ -52,14 +53,14 @@ export function getKitCalculations(kitId: string): KitCalculation[] {
 
   const responsavel = 'Rafael Pequino Freire'
   const entries = [
-    { id: '3', createdAt: '2026-11-12T14:32:00', project: 'FID 12345', summary: '100 m · Ferro fundido · DN 0,200', totalWithBdi: 184250.9 },
-    { id: '2', createdAt: '2026-11-05T09:10:00', project: 'FID 12310', summary: '250 m · PVC · DN 0,150', totalWithBdi: 312980.45 },
-    { id: '1', createdAt: '2026-10-28T16:48:00', project: 'FID 12288', summary: '80 m · PEAD · DN 0,300', totalWithBdi: 129400 },
+    { id: '3', createdAt: '2026-11-12T14:32:00', imobilizado: '123456', summary: '100 m · Ferro fundido · DN 0,200', totalWithBdi: 184250.9 },
+    { id: '2', createdAt: '2026-11-05T09:10:00', imobilizado: '123105', summary: '250 m · PVC · DN 0,150', totalWithBdi: 312980.45 },
+    { id: '1', createdAt: '2026-10-28T16:48:00', imobilizado: '122888', summary: '80 m · PEAD · DN 0,300', totalWithBdi: 129400 },
   ]
 
   return entries.map((entry) => {
     const pdfFileName = `calculo-${kitId}-${entry.id}.pdf`
-    return { ...entry, responsavel, pdfFileName, pdfUrl: createSamplePdfUrl(`Calculo ${entry.project}`) }
+    return { ...entry, responsavel, pdfFileName, pdfUrl: createSamplePdfUrl(`Calculo ${entry.imobilizado}`) }
   })
 }
 

@@ -12,7 +12,7 @@ type KitTabId = 'calculadora' | 'historico'
 
 const KIT_TABS: { id: KitTabId; label: string }[] = [
   { id: 'calculadora', label: 'Calculadora' },
-  { id: 'historico', label: 'Histórico de cálculos' },
+  { id: 'historico', label: 'Histórico' },
 ]
 
 // Página única para todos os kits: o kit e seus campos vêm do `kitId` da URL.

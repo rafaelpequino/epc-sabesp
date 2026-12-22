@@ -2,7 +2,7 @@ import Icon from '../common/Icon'
 import { formatPrice } from '../../services/cotacoesService'
 import type { KitCalculation } from '../../services/kitsService'
 
-const HEADERS = ['Data', 'Projeto / FID', 'Resumo', 'Responsável', 'Total com BDI']
+const HEADERS = ['Imobilizado', 'Data valorado', 'Resumo', 'Responsável', 'Total com BDI']
 
 const PDF_LINK_CLASSES =
   'inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-brand px-3.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
@@ -38,8 +38,8 @@ function KitHistoryTable({ calculations }: { calculations: KitCalculation[] }) {
         <tbody className="divide-y divide-line text-xs text-ink">
           {calculations.map((calculation) => (
             <tr key={calculation.id} className="transition-colors hover:bg-brand-50/60">
+              <td className="px-4 py-3.5 font-semibold">{calculation.imobilizado}</td>
               <td className="px-4 py-3.5">{formatDateTime(calculation.createdAt)}</td>
-              <td className="px-4 py-3.5 font-semibold">{calculation.project}</td>
               <td className="px-4 py-3.5">{calculation.summary}</td>
               <td className="px-4 py-3.5">{calculation.responsavel}</td>
               <td className="px-4 py-3.5">{formatPrice(calculation.totalWithBdi)}</td>
@@ -49,7 +49,7 @@ function KitHistoryTable({ calculations }: { calculations: KitCalculation[] }) {
                     href={calculation.pdfUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`Visualizar PDF do cálculo ${calculation.project}`}
+                    aria-label={`Visualizar PDF do cálculo ${calculation.imobilizado}`}
                     className={`${PDF_LINK_CLASSES} bg-white text-brand-600 hover:bg-brand-50`}
                   >
                     <Icon name="eye" className="size-4" />
@@ -58,7 +58,7 @@ function KitHistoryTable({ calculations }: { calculations: KitCalculation[] }) {
                   <a
                     href={calculation.pdfUrl}
                     download={calculation.pdfFileName}
-                    aria-label={`Baixar PDF do cálculo ${calculation.project}`}
+                    aria-label={`Baixar PDF do cálculo ${calculation.imobilizado}`}
                     className={`${PDF_LINK_CLASSES} bg-brand text-white hover:bg-brand-600`}
                   >
                     <Icon name="download" className="size-4" />
